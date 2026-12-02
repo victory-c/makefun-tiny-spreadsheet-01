@@ -1,12 +1,11 @@
 import{readFileSync as read,writeFileSync as write,readdirSync as ls,mkdirSync as mkdir}from'node:fs';
 const I=process.env.MAKEFUN_INPUT_DIR||'/input',O=process.env.MAKEFUN_OUTPUT_DIR||'/output';
 const fail=e=>{throw e},box=f=>{try{return f()}catch(e){return{e}}},unwrap=v=>v?.e?fail(v.e):v;
-const scalar=unwrap;
-const num=v=>{v=scalar(v);if(v===null)return 0;if(typeof v!=='string')return +v;let s=v.trim();if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*%?$/i.test(s))fail('#VALUE!');return s.endsWith('%')?+s.slice(0,-1)/100:+s};
-const text=v=>{v=scalar(v);return v===null?'':typeof v==='number'?String(+v.toPrecision(15)):typeof v==='boolean'?(v?'TRUE':'FALSE'):v};
-const bool=v=>{v=scalar(v);if(typeof v==='string'){if(!/^(true|false)$/i.test(v))fail('#VALUE!');return v.toLowerCase()==='true'}return !!v};
+const num=v=>{v=unwrap(v);if(v===null)return 0;if(typeof v!=='string')return +v;let s=v.trim();if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*%?$/i.test(s))fail('#VALUE!');return s.endsWith('%')?+s.slice(0,-1)/100:+s};
+const text=v=>v===null?'':typeof v==='number'?String(+v.toPrecision(15)):typeof v==='boolean'?(v?'TRUE':'FALSE'):v;
+const bool=v=>{if(typeof v==='string'){if(!/^(true|false)$/i.test(v))fail('#VALUE!');return v.toLowerCase()==='true'}return !!v};
 const finite=v=>Number.isFinite(v)?v:fail('#NUM!');
-const cmp=(a,b)=>{a=scalar(a);b=scalar(b);if(a===null)a=typeof b==='string'?'':typeof b==='boolean'?false:0;if(b===null)b=typeof a==='string'?'':typeof a==='boolean'?false:0;let rank=v=>typeof v==='number'?0:typeof v==='string'?1:2;return rank(a)!==rank(b)?Math.sign(rank(a)-rank(b)):(typeof a==='string'&&(a=a.toLowerCase(),b=b.toLowerCase()),a<b?-1:a>b?1:0)};
+const cmp=(a,b)=>{if(a===null)a=typeof b==='string'?'':typeof b==='boolean'?false:0;if(b===null)b=typeof a==='string'?'':typeof a==='boolean'?false:0;let rank=v=>typeof v==='number'?0:typeof v==='string'?1:2;return rank(a)!==rank(b)?Math.sign(rank(a)-rank(b)):(typeof a==='string'&&(a=a.toLowerCase(),b=b.toLowerCase()),a<b?-1:a>b?1:0)};
 const coord=s=>[s.charCodeAt(0)-65,+s.slice(1)];
 function rect(a){let [x,y]=coord(a[1]),[u,v]=coord(a[2]||a[1]);return[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)]}
 function refs(a){let [x,y,u,v]=rect(a),r=[];for(let j=y;j<=v;j++)for(let i=x;i<=u;i++)r.push(String.fromCharCode(65+i)+j);return r}
@@ -19,12 +18,12 @@ for(let l of source.split('\n')){let k=l.indexOf('\t');if(k<0)continue;let r=l.s
 function deps(a,r){if(a[0]==='ref')r.push(...refs(a));else if(a[0]==='call')a[2].forEach(x=>deps(x,r));else if(a[0]==='op'){deps(a[2],r);deps(a[3],r)}else if(a[0]==='un')deps(a[2],r)}
 asts.forEach((a,r)=>{let d=[];deps(a,d);graph.set(r,d)});
 asts.forEach((_,r)=>{let seen=new Set;function visit(s){if(s===r)return true;if(seen.has(s))return false;seen.add(s);return(graph.get(s)||[]).some(visit)}if(graph.get(r).some(visit))cycles.add(r)});
-function cell(r){if(cycles.has(r))fail('#CIRC!');if(!asts.has(r))return cells.has(r)?cells.get(r):null;if(!cache.has(r))cache.set(r,box(()=>ev(asts.get(r))??0));return unwrap(cache.get(r))}
+function cell(r){if(cycles.has(r))fail('#CIRC!');if(!asts.has(r))return cells.get(r)??null;if(!cache.has(r))cache.set(r,box(()=>ev(asts.get(r))??0));return unwrap(cache.get(r))}
 function ev(a){let [k,n,b,c]=a;if(k==='lit')return n;if(k==='name')fail('#NAME?');if(k==='ref')return a.length>2?fail('#VALUE!'):cell(n);
-if(k==='un'){let v=scalar(ev(b));return n==='+'?v:n==='-'?-num(v):num(v)/100}
+if(k==='un'){let v=ev(b);return n==='+'?v:n==='-'?-num(v):num(v)/100}
 if(k==='op'){let x=ev(b),y;if(n==='&')return text(x)+text(ev(c));if(prec[n]===1){let d=cmp(x,ev(c));return n==='='?d===0:n==='<>'?d!==0:n==='<'?d<0:n==='>'?d>0:n==='<='?d<=0:d>=0}x=num(x);y=num(ev(c));if(n==='/'&&y===0||n==='^'&&x===0&&y<0)fail('#DIV/0!');if(n==='^'&&x===0&&y===0)fail('#NUM!');return finite(n==='+'?x+y:n==='-'?x-y:n==='*'?x*y:n==='/'?x/y:Math.pow(x,y))}
 return call(n,b)}
-function call(n,a){let z=a.length,v=i=>scalar(ev(a[i])),N=i=>num(v(i)),T=i=>Math.trunc(N(i)),range=i=>{if(a[i][0]!=='ref')fail('#VALUE!');return rect(a[i])},at=(x,y)=>cell(String.fromCharCode(65+x)+y),arity=(lo,hi=lo)=>{if(z<lo||z>hi)fail('#VALUE!')};
+function call(n,a){let z=a.length,v=i=>ev(a[i]),N=i=>num(v(i)),T=i=>Math.trunc(N(i)),range=i=>{if(a[i][0]!=='ref')fail('#VALUE!');return rect(a[i])},at=(x,y)=>cell(String.fromCharCode(65+x)+y),arity=(lo,hi=lo)=>{if(z<lo||z>hi)fail('#VALUE!')};
 if(n==='IF'){arity(2,3);return bool(v(0))?v(1):z===3?v(2):false}
 if(['SUM','AVERAGE','MIN','MAX','COUNT','CONCAT'].includes(n)){let ns=[],ss='';for(let b of a){let rr=b[0]==='ref';let values=rr?refs(b).map(r=>box(()=>cell(r))):[box(()=>ev(b))];for(let q of values){if(n==='COUNT'){if(rr?typeof q==='number':q!==null&&!box(()=>num(q))?.e)ns.push(1);continue}q=unwrap(q);if(n==='CONCAT')ss+=text(q);else if(!rr||typeof q==='number')ns.push(num(q))}}if(n==='CONCAT')return ss;if(n==='COUNT')return ns.length;let sum=()=>finite(ns.reduce((x,y)=>x+y,0));return n==='SUM'?sum():n==='AVERAGE'?(ns.length?sum()/ns.length:fail('#DIV/0!')):ns.length?(n==='MIN'?Math.min(...ns):Math.max(...ns)):0}
 if(n==='LEN'||n==='LEFT'||n==='RIGHT'){arity(1,n==='LEN'?1:2);let s=text(v(0));if(n==='LEN')return s.length;let k=z===2?T(1):1;if(k<0)fail('#VALUE!');return n==='LEFT'?s.slice(0,k):k?s.slice(-k):''}
